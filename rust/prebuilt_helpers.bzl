@@ -89,6 +89,20 @@ _artifact = repository_rule(
 )
 
 _HUB_DEFS = '''\
+def _tool_impl(ctx):
+    # A rule rather than the bare file: some rules_rust attributes that take the
+    # process wrapper accept executables but not files.
+    src = ctx.file.src
+    out = ctx.actions.declare_file(ctx.label.name + (".exe" if src.basename.endswith(".exe") else ""))
+    ctx.actions.symlink(output = out, target_file = src, is_executable = True)
+    return [DefaultInfo(files = depset([out]), executable = out)]
+
+tool = rule(
+    implementation = _tool_impl,
+    attrs = {"src": attr.label(allow_single_file = True, mandatory = True)},
+    executable = True,
+)
+
 def _missing_impl(ctx):
     fail("rules_rust is patched to use prebuilt helpers, and the root module's prebuilt_helpers.release declares no `{}` artefact for any platform".format(ctx.attr.helper))
 
@@ -104,7 +118,7 @@ def _hub_impl(repository_ctx):
 
     lines = [
         'load("@rules_cc//cc:cc_import.bzl", "cc_import")',
-        'load(":defs.bzl", "missing")',
+        'load(":defs.bzl", "missing", "tool")',
         "",
         'package(default_visibility = ["//visibility:public"])',
         "",
@@ -125,7 +139,9 @@ def _hub_impl(repository_ctx):
                 lines.append("cc_import(name = {}, static_library = {})".format(repr(imported), repr(label)))
                 branches[":" + triple] = ":" + imported
             else:
-                branches[":" + triple] = label
+                wrapped = "{}_{}".format(name, triple)
+                lines.append("tool(name = {}, src = {})".format(repr(wrapped), repr(label)))
+                branches[":" + triple] = ":" + wrapped
         lines.append("alias(name = {}, actual = select({}, no_match_error = {}))".format(
             repr(name),
             repr(branches),
