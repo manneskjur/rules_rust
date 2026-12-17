@@ -1,0 +1,15 @@
+diff --git a/ffi/cc/allocator_library/BUILD.bazel b/ffi/cc/allocator_library/BUILD.bazel
+index 9494a5527..cb407f7a6 100644
+--- a/ffi/cc/allocator_library/BUILD.bazel
++++ b/ffi/cc/allocator_library/BUILD.bazel
+@@ -13,7 +13,9 @@ alias(
+         # If someone can make this work on Windows, please do!
+         # For now we will silently not supply any symbols, because it would be very messy to conditionally define the default allocator library on toolchains depending on the platform.
+         "@platforms//os:windows": "//rust/private/cc:empty",
+-        "//conditions:default": ":cc_allocator_library",
++        # Oja patch: the prebuilt shim for the target platform
++        # (`//rust:prebuilt_helpers.bzl`), built from `:cc_allocator_library`.
++        "//conditions:default": "@rules_rust_prebuilt_helpers//:allocator_library",
+     }),
+     visibility = ["//visibility:public"],
+ )

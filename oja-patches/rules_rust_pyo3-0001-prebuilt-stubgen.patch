@@ -1,0 +1,54 @@
+diff --git a/MODULE.bazel b/MODULE.bazel
+index f18b2583b..1224a8d25 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -10,6 +10,10 @@ bazel_dep(name = "rules_python", version = "1.6.3")
+ bazel_dep(name = "bazel_skylib", version = "1.8.2")
+ bazel_dep(name = "platforms", version = "1.1.0")
+ 
++# Oja patch: the stub generator is prebuilt; the root module declares where.
++prebuilt_helpers = use_extension("@rules_rust//rust:prebuilt_helpers.bzl", "prebuilt_helpers")
++use_repo(prebuilt_helpers, "rules_rust_prebuilt_helpers")
++
+ rust_ext = use_extension("//private:internal_extensions.bzl", "rust_ext")
+ use_repo(
+     rust_ext,
+diff --git a/private/pyo3.bzl b/private/pyo3.bzl
+index c95f9c3b7..61ad5afd7 100644
+--- a/private/pyo3.bzl
++++ b/private/pyo3.bzl
+@@ -232,7 +232,9 @@ py_pyo3_library = rule(
+             doc = "A binary used to generate pythons type stubs.",
+             cfg = "exec",
+             executable = True,
+-            default = Label("//private:stubgen"),
++            # Oja patch: the prebuilt stub generator for the exec platform
++            # (`@rules_rust//rust:prebuilt_helpers.bzl`), built from `//private:stubgen`.
++            default = Label("@rules_rust_prebuilt_helpers//:pyo3_stubgen"),
+         ),
+     },
+     toolchains = [PYO3_TOOLCHAIN],
+diff --git a/private/pyo3_toolchain.bzl b/private/pyo3_toolchain.bzl
+index 68fb639bd..7714be06a 100644
+--- a/private/pyo3_toolchain.bzl
++++ b/private/pyo3_toolchain.bzl
+@@ -178,9 +178,8 @@ This toolchain is how the rules know which version of `pyo3` to link against.
+             mandatory = True,
+         ),
+         "pyo3_introspection": attr.label(
+-            doc = "The PyO3 introspection library.",
++            doc = "The PyO3 introspection library. Only `//private:stubgen` uses it; `pyo3_extension` runs the prebuilt stub generator (Oja patch).",
+             providers = [[rust_common.crate_info], [rust_common.crate_group_info]],
+-            mandatory = True,
+         ),
+     },
+ )
+@@ -222,6 +221,8 @@ current_rust_pyo3_toolchain = rule(
+ def _current_rust_pyo3_introspection_toolchain_impl(ctx):
+     toolchain = ctx.toolchains[RUST_PYO3_TOOLCHAIN]
+     target = toolchain.pyo3_introspection
++    if not target:
++        fail("The current rust_pyo3_toolchain sets no pyo3_introspection; `//private:stubgen` needs it to build from source.")
+ 
+     providers = []
+ 

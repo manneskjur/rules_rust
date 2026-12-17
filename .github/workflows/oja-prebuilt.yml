@@ -1,0 +1,138 @@
+# Builds rules_rust's helpers once from a pinned upstream tag and publishes them
+# as release assets with a SHA256SUMS file and build provenance attestations.
+# Oja's patches (oja-patches/) make rules_rust download these instead of
+# compiling them.
+#
+# Tag `<upstream>-oja.<n>` (e.g. `0.75.0-oja.1`) on a commit whose sources match
+# the upstream tag `<upstream>`, apart from this workflow and oja-patches/.
+name: Oja prebuilt helpers
+
+on:
+  push:
+    tags: ["*-oja.*"]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  USE_BAZEL_VERSION: "9.3.3"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            triple: x86_64-unknown-linux-gnu
+          - runner: ubuntu-22.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - runner: macos-15
+            triple: aarch64-apple-darwin
+          - runner: windows-2022
+            triple: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Sources match the upstream tag
+        run: |
+          upstream="${GITHUB_REF_NAME%-oja.*}"
+          git diff --exit-code --stat "refs/tags/${upstream}" HEAD -- . ':!.github/workflows/oja-prebuilt.yml' ':!oja-patches'
+
+      - name: Configure Bazel
+        run: |
+          {
+            echo "common --color=no --curses=no"
+            echo "build -c opt"
+          } > user.bazelrc
+          case "${{ matrix.triple }}" in
+            *-apple-darwin)
+              # Run on every supported macOS, not only the runner's.
+              echo "build --macos_minimum_os=13.0 --host_macos_minimum_os=13.0" >> user.bazelrc ;;
+            *-windows-*)
+              echo "startup --output_user_root=C:/b" >> user.bazelrc
+              echo "startup --windows_enable_symlinks" >> user.bazelrc ;;
+          esac
+          cp user.bazelrc extensions/pyo3/user.bazelrc
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          triple="${{ matrix.triple }}"
+          exe=""; [[ "${triple}" == *windows* ]] && exe=".exe"
+          mkdir -p dist
+
+          # Copies the output of <label> built in <dir> matching <regex> to dist/<asset>.
+          collect() { # dir label regex asset
+            local root file
+            root="$(cd "$1" && bazel info execution_root)"
+            file="$(cd "$1" && bazel cquery --output=files "$2" | grep -E "$3" | head -1)"
+            [[ -n "${file}" ]] || { echo "no output of $2 matches $3" >&2; exit 1; }
+            cp "${root}/${file}" "dist/$4"
+          }
+
+          bazel build \
+            //util/process_wrapper:process_wrapper \
+            //cargo/private/cargo_toml_variable_extractor \
+            //cargo/private/cargo_toml_info
+          collect . //util/process_wrapper:process_wrapper "/process_wrapper${exe}\$" "process_wrapper-${triple}${exe}"
+          collect . //cargo/private/cargo_toml_variable_extractor "/cargo_toml_variable_extractor${exe}\$" "cargo_toml_variable_extractor-${triple}${exe}"
+          collect . //cargo/private/cargo_toml_info "/cargo_toml_info${exe}\$" "cargo_toml_info-${triple}${exe}"
+
+          # rules_rust provides no allocator shim on Windows (ffi/cc/allocator_library).
+          # Rust binaries are PIE, so the archive must be position independent.
+          if [[ "${triple}" != *windows* ]]; then
+            bazel build --force_pic //ffi/cc/allocator_library:cc_allocator_library
+            file="$(bazel cquery --force_pic --output=files //ffi/cc/allocator_library:cc_allocator_library | grep -E '\.a$' | head -1)"
+            cp "$(bazel info execution_root)/${file}" "dist/allocator_library-${triple}.a"
+          fi
+
+          (cd extensions/pyo3 && bazel build //private:stubgen)
+          collect extensions/pyo3 //private:stubgen "/stubgen${exe}\$" "pyo3_stubgen-${triple}${exe}"
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.triple }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * | sort -k2 > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag \
+            --title "${GITHUB_REF_NAME}" \
+            --notes "rules_rust ${GITHUB_REF_NAME%-oja.*} helpers built by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Verify with \`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`."
