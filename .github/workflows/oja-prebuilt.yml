@@ -68,6 +68,9 @@ jobs:
       - name: Build
         run: |
           set -euo pipefail
+          # Git Bash on Windows rewrites arguments that look like POSIX paths,
+          # turning the label //private:stubgen into /private:stubgen.
+          export MSYS2_ARG_CONV_EXCL='*'
           triple="${{ matrix.triple }}"
           exe=""; [[ "${triple}" == *windows* ]] && exe=".exe"
           mkdir -p dist
