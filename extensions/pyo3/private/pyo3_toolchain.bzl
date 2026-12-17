@@ -178,9 +178,8 @@ This toolchain is how the rules know which version of `pyo3` to link against.
             mandatory = True,
         ),
         "pyo3_introspection": attr.label(
-            doc = "The PyO3 introspection library.",
+            doc = "The PyO3 introspection library. Only `//private:stubgen` uses it; `pyo3_extension` runs the prebuilt stub generator (Oja patch).",
             providers = [[rust_common.crate_info], [rust_common.crate_group_info]],
-            mandatory = True,
         ),
     },
 )
@@ -222,6 +221,8 @@ current_rust_pyo3_toolchain = rule(
 def _current_rust_pyo3_introspection_toolchain_impl(ctx):
     toolchain = ctx.toolchains[RUST_PYO3_TOOLCHAIN]
     target = toolchain.pyo3_introspection
+    if not target:
+        fail("The current rust_pyo3_toolchain sets no pyo3_introspection; `//private:stubgen` needs it to build from source.")
 
     providers = []
 

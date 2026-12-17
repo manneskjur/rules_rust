@@ -232,7 +232,9 @@ py_pyo3_library = rule(
             doc = "A binary used to generate pythons type stubs.",
             cfg = "exec",
             executable = True,
-            default = Label("//private:stubgen"),
+            # Oja patch: the prebuilt stub generator for the exec platform
+            # (`@rules_rust//rust:prebuilt_helpers.bzl`), built from `//private:stubgen`.
+            default = Label("@rules_rust_prebuilt_helpers//:pyo3_stubgen"),
         ),
     },
     toolchains = [PYO3_TOOLCHAIN],
