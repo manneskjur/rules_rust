@@ -3,8 +3,9 @@
 # Oja's patches (oja-patches/) make rules_rust download these instead of
 # compiling them.
 #
-# Tag `<upstream>-oja.<n>` (e.g. `0.75.0-oja.1`) on a commit whose sources match
-# the upstream tag `<upstream>`, apart from this workflow and oja-patches/.
+# Tag `<upstream>-oja.<n>` (e.g. `0.75.0-oja.1`) on the branch carrying this
+# workflow; the helpers are built from the upstream tag `<upstream>`, which must
+# exist in this repository.
 name: Oja prebuilt helpers
 
 on:
@@ -43,10 +44,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Sources match the upstream tag
-        run: |
-          upstream="${GITHUB_REF_NAME%-oja.*}"
-          git diff --exit-code --stat "refs/tags/${upstream}" HEAD -- . ':!.github/workflows/oja-prebuilt.yml' ':!oja-patches'
+      # The helpers are built from the unmodified upstream sources; this branch's
+      # patched sources and oja-patches/ are for Oja, not for the build.
+      - name: Check out the upstream tag
+        run: git checkout --detach "refs/tags/${GITHUB_REF_NAME%-oja.*}" && git log -1 --format='%H %s'
 
       - name: Configure Bazel
         run: |
