@@ -24,7 +24,7 @@ env:
 jobs:
   build:
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - runner: ubuntu-22.04
@@ -73,7 +73,8 @@ jobs:
           mkdir -p dist
 
           # Copies the output of <label> built in <dir> matching <regex> to dist/<asset>.
-          python="$(command -v python3 || command -v python)"
+          # `python` first: on Windows `python3` is the Microsoft Store stub, which prints nothing.
+          python="$(command -v python || command -v python3)"
           collect() { # dir label regex asset [bazel flags...]
             # The files Bazel itself reports building (the build event
             # protocol), not a cquery path: a rule's transition can put its
