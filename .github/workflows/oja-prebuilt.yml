@@ -77,11 +77,11 @@ jobs:
             # The paths Bazel prints for what it built (`--show_result`),
             # not a cquery path: a rule's transition can put its output in a
             # configuration cquery names differently.
-            local dir="$1" label="$2" regex="$3" asset="$4" file
+            local dir="$1" label="$2" regex="$3" asset="$4" out file
             shift 4
-            file="$(cd "${dir}" && bazel build "$@" --show_result=1000 "${label}" 2>&1 | tr -d '\r' \
-              | sed -n 's|^  \(bazel-[^ ]*\)$|\1|p' | grep -E "${regex}" | head -1)"
-            [[ -n "${file}" ]] || { echo "no output of ${label} matches ${regex}" >&2; exit 1; }
+            out="$(cd "${dir}" && bazel build "$@" --show_result=1000 "${label}" 2>&1 | tr -d '\r' | tr '\\' '/')"
+            file="$(sed -n 's|^  \(bazel-[^ ]*\)$|\1|p' <<<"${out}" | { grep -E "${regex}" || true; } | head -1)"
+            [[ -n "${file}" ]] || { printf '%s\n' "${out}" | tail -20 >&2; echo "no output of ${label} matches ${regex}" >&2; exit 1; }
             cp "${dir}/${file}" "dist/${asset}"
           }
 
