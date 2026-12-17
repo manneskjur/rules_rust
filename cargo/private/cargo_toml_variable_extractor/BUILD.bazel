@@ -1,7 +1,16 @@
 load("//rust:defs.bzl", "rust_binary")
 
-rust_binary(
+# Oja patch: `cargo_toml_env_vars` runs the prebuilt extractor for its exec
+# platform (`//rust:prebuilt_helpers.bzl`); the source build below is what it is
+# built from.
+alias(
     name = "cargo_toml_variable_extractor",
+    actual = "@rules_rust_prebuilt_helpers//:cargo_toml_variable_extractor",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "cargo_toml_variable_extractor_source",
     srcs = ["main.rs"],
     edition = "2021",
     visibility = ["//visibility:public"],

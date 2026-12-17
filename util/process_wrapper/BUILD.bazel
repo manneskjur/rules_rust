@@ -2,8 +2,16 @@
 load("//rust/private:rust.bzl", "rust_binary_without_process_wrapper", "rust_test_without_process_wrapper_test")
 load("//util/process_wrapper/private:bootstrap_process_wrapper.bzl", "bootstrap_process_wrapper")
 
-rust_binary_without_process_wrapper(
+# Oja patch: every rule runs the prebuilt process wrapper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); the source build below is what it is built from.
+alias(
     name = "process_wrapper",
+    actual = "@rules_rust_prebuilt_helpers//:process_wrapper",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary_without_process_wrapper(
+    name = "process_wrapper_source",
     srcs = glob(["*.rs"]),
     allocator_libraries = select({
         "@rules_rust//rust/settings:experimental_use_allocator_libraries_with_mangled_symbols_on": "@rules_rust//ffi/rs:allocator_libraries_with_mangling_support_without_process_wrapper",
@@ -29,7 +37,7 @@ rust_binary_without_process_wrapper(
 
 rust_test_without_process_wrapper_test(
     name = "process_wrapper_test",
-    crate = ":process_wrapper",
+    crate = ":process_wrapper_source",
     edition = "2018",
 )
 

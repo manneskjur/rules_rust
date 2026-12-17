@@ -2,8 +2,17 @@
 
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 
-rust_binary(
+# Oja patch: `extract_cargo_lints` runs the prebuilt helper for its exec
+# platform (`//rust:prebuilt_helpers.bzl`); the source build below is what it is
+# built from.
+alias(
     name = "cargo_toml_info",
+    actual = "@rules_rust_prebuilt_helpers//:cargo_toml_info",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "cargo_toml_info_source",
     srcs = ["main.rs"],
     edition = "2021",
     visibility = ["//visibility:public"],
@@ -12,5 +21,5 @@ rust_binary(
 
 rust_test(
     name = "unit_test",
-    crate = ":cargo_toml_info",
+    crate = ":cargo_toml_info_source",
 )
