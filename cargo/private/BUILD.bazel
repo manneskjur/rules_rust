@@ -9,8 +9,16 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
-rust_binary(
+# Oja patch: `cargo_build_script` (through `no_ar`, `no_cc` and `no_cxx`) runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `no_binary_source` is what it is built from.
+alias(
     name = "no_binary",
+    actual = "@rules_rust_prebuilt_helpers//:no_binary",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "no_binary_source",
     srcs = ["no_binary.rs"],
     edition = "2021",
     visibility = ["//visibility:public"],

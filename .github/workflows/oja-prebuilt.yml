@@ -81,13 +81,30 @@ jobs:
             cp "${root}/${file}" "dist/$4"
           }
 
-          bazel build \
-            //util/process_wrapper:process_wrapper \
-            //cargo/private/cargo_toml_variable_extractor \
-            //cargo/private/cargo_toml_info
-          collect . //util/process_wrapper:process_wrapper "/process_wrapper${exe}\$" "process_wrapper-${triple}${exe}"
-          collect . //cargo/private/cargo_toml_variable_extractor "/cargo_toml_variable_extractor${exe}\$" "cargo_toml_variable_extractor-${triple}${exe}"
-          collect . //cargo/private/cargo_toml_info "/cargo_toml_info${exe}\$" "cargo_toml_info-${triple}${exe}"
+          # Every binary rules_rust compiles for its rules: <asset name> <label>.
+          # The asset names are `_TOOLS` in rust/prebuilt_helpers.bzl on this branch.
+          tools=(
+            "cargo_build_script_runner //cargo/private/cargo_build_script_runner:runner"
+            "cargo_toml_info //cargo/private/cargo_toml_info:cargo_toml_info"
+            "cargo_toml_variable_extractor //cargo/private/cargo_toml_variable_extractor:cargo_toml_variable_extractor"
+            "collect_rust_coverage //rust/coverage:collect_rust_coverage"
+            "dir_zipper //rust/private/rustdoc/dir_zipper:dir_zipper"
+            "lint_test_runner //rust/private/lint_test_runner:lint_test_runner"
+            "no_binary //cargo/private:no_binary"
+            "process_wrapper //util/process_wrapper:process_wrapper"
+            "rustdoc_compile_wrapper //rust/private/rustdoc:rustdoc_compile_wrapper"
+            "rustdoc_test_runner //rust/private/rustdoc:rustdoc_test_runner"
+            "rustdoc_test_writer //rust/private/rustdoc:rustdoc_test_writer"
+          )
+          # The patched hub knows exactly these tools (and pyo3_stubgen, built below).
+          diff <(git show "${GITHUB_SHA}:rust/prebuilt_helpers.bzl" | sed -n '/^_TOOLS = \[/,/^\]/p' | grep -o '"[a-z0-9_]*"' | tr -d '"' | grep -vx pyo3_stubgen | LC_ALL=C sort) \
+            <(printf '%s\n' "${tools[@]%% *}" | LC_ALL=C sort)
+          labels=(); for tool in "${tools[@]}"; do labels+=("${tool#* }"); done
+          bazel build "${labels[@]}"
+          for tool in "${tools[@]}"; do
+            asset="${tool%% *}"; label="${tool#* }"
+            collect . "${label}" "/${label##*:}${exe}\$" "${asset}-${triple}${exe}"
+          done
 
           # rules_rust provides no allocator shim on Windows (ffi/cc/allocator_library).
           # Rust binaries are PIE, so the archive must be position independent.

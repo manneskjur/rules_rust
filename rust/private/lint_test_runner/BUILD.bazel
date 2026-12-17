@@ -1,7 +1,15 @@
 load("//rust/private:rust.bzl", "rust_binary")
 
-rust_binary(
+# Oja patch: `rust_clippy_test` and `rustfmt_test` runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `lint_test_runner_source` is what it is built from.
+alias(
     name = "lint_test_runner",
+    actual = "@rules_rust_prebuilt_helpers//:lint_test_runner",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "lint_test_runner_source",
     srcs = ["lint_test_runner.rs"],
     edition = "2021",
     visibility = ["//visibility:public"],

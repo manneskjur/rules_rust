@@ -1,7 +1,15 @@
 load("//rust:defs.bzl", "rust_binary")
 
-rust_binary(
+# Oja patch: every Rust test's coverage collection runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `collect_rust_coverage_source` is what it is built from.
+alias(
     name = "collect_rust_coverage",
+    actual = "@rules_rust_prebuilt_helpers//:collect_rust_coverage",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "collect_rust_coverage_source",
     srcs = ["collect_rust_coverage.rs"],
     edition = "2018",
     # To ensure this tool is produced deterministically, debug info

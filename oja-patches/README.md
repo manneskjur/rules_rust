@@ -4,11 +4,33 @@ rules_rust 0.75.0 compiles its own helpers from source in every build that uses 
 
 | Patch | Module | What it does |
 |---|---|---|
-| `rules_rust-0001-prebuilt-helpers.patch` | rules_rust | Adds `//rust:prebuilt_helpers.bzl`, a module extension that downloads each helper by URL and sha256 and selects it by platform in the hub repository `@rules_rust_prebuilt_helpers`. Makes `//util/process_wrapper`, `//cargo/private/cargo_toml_variable_extractor` and `//cargo/private/cargo_toml_info` aliases to the hub; their source targets are renamed `*_source`. |
+| `rules_rust-0001-prebuilt-helpers.patch` | rules_rust | Adds `//rust:prebuilt_helpers.bzl`, a module extension that downloads each helper by URL and sha256 and selects it by platform in the hub repository `@rules_rust_prebuilt_helpers`. Makes every binary rules_rust compiles for its rules an alias to the hub (table below); their source targets are renamed `*_source`. |
 | `rules_rust-0002-prebuilt-allocator-library.patch` | rules_rust | Makes `//ffi/cc/allocator_library` use the prebuilt shim for the target platform. Windows keeps upstream's empty library. Optional: drop it to keep the source build. |
 | `rules_rust_pyo3-0001-prebuilt-stubgen.patch` | rules_rust_pyo3 | Makes `pyo3_extension` run the prebuilt stub generator, and makes `rust_pyo3_toolchain.pyo3_introspection` optional. |
 
-Tools are reached through `cfg = "exec"` attributes, so the hub's `select` matches the exec platform. The allocator shim is linked into the target, so its `select` matches the target platform. Nothing falls back to a source build:
+## Helpers
+
+Every Rust binary rules_rust 0.75.0 compiles for its rules is prebuilt. The asset name is `<helper>-<triple>` (`.exe` on Windows).
+
+| Helper | Label | Reached through |
+|---|---|---|
+| `process_wrapper` | `//util/process_wrapper` | `_process_wrapper` (`cfg = "exec"`) of every Rust rule, `rust_doc`, `rust_doc_test`, clippy and rustfmt |
+| `cargo_build_script_runner` | `//cargo/private/cargo_build_script_runner:runner` | `cargo_build_script._cargo_build_script_runner` (`cfg = "exec"`) |
+| `no_binary` | `//cargo/private:no_binary` | `cargo_build_script._fallback_ar`/`_fallback_cc`/`_fallback_cxx` (`cfg = "exec"`), copies named `no_ar`, `no_cc`, `no_cxx` |
+| `cargo_toml_variable_extractor` | `//cargo/private/cargo_toml_variable_extractor` | `cargo_toml_env_vars` (`cfg = "exec"`) |
+| `cargo_toml_info` | `//cargo/private/cargo_toml_info` | `extract_cargo_lints` (`cfg = "exec"`) |
+| `collect_rust_coverage` | `//rust/coverage:collect_rust_coverage` | `_collect_cc_coverage` (`config.exec("test")`) of `rust_binary` and `rust_test` |
+| `rustdoc_compile_wrapper` | `//rust/private/rustdoc:rustdoc_compile_wrapper` | `rust_doc_test._rustdoc_compile_wrapper` (`cfg = "exec"`) |
+| `rustdoc_test_writer` | `//rust/private/rustdoc:rustdoc_test_writer` | `rust_doc_test._test_writer` (`cfg = "exec"`) |
+| `rustdoc_test_runner` | `//rust/private/rustdoc:rustdoc_test_runner` | `rust_doc_test._test_runner_bin` (`config.exec("test")`); it is the test's executable |
+| `dir_zipper` | `//rust/private/rustdoc/dir_zipper` | `rust_doc._dir_zipper` (`cfg = "exec"`) |
+| `lint_test_runner` | `//rust/private/lint_test_runner` | `rust_clippy_test`/`rustfmt_test` `_runner` (`config.exec("test")`) |
+| `pyo3_stubgen` | rules_rust_pyo3 `//private:stubgen` | `pyo3_extension` |
+| `allocator_library` | `//ffi/cc/allocator_library` | linked into the target (patch 0002) |
+
+Libraries stay source builds. `//rust/runfiles` is a library that Rust code using runfiles links, compiled for whichever configuration that code is built in; it is not a helper. Before this patch the rustdoc test writer and runner also compiled it in the exec configuration; prebuilt, they no longer do. Developer-run binaries that no rule depends on (`//tools/rustfmt`, `//tools/rust_analyzer`, `//tools/upstream_wrapper`, `//cargo/private:copy_file`) are not patched.
+
+Tools are reached through `cfg = "exec"` or `config.exec("test")` attributes, so the hub's `select` matches the exec platform. The allocator shim is linked into the target, so its `select` matches the target platform. Nothing falls back to a source build:
 
 - A platform without an artefact fails analysis with `No prebuilt <helper> for this exec platform`.
 - A helper with no artefact on any platform fails analysis when it is used.

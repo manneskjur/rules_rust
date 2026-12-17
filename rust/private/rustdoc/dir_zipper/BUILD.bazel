@@ -1,7 +1,15 @@
 load("//rust/private:rust.bzl", "rust_binary")
 
-rust_binary(
+# Oja patch: `rust_doc` runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `dir_zipper_source` is what it is built from.
+alias(
     name = "dir_zipper",
+    actual = "@rules_rust_prebuilt_helpers//:dir_zipper",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "dir_zipper_source",
     srcs = ["dir_zipper.rs"],
     edition = "2018",
     visibility = ["//visibility:public"],

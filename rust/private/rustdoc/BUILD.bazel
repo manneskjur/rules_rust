@@ -2,8 +2,16 @@ load("//rust/private:rust.bzl", "rust_binary", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
-rust_binary(
+# Oja patch: `rust_doc_test` runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `rustdoc_test_runner_source` is what it is built from.
+alias(
     name = "rustdoc_test_runner",
+    actual = "@rules_rust_prebuilt_helpers//:rustdoc_test_runner",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "rustdoc_test_runner_source",
     srcs = ["rustdoc_test_runner.rs"],
     edition = "2018",
     deps = [
@@ -11,8 +19,16 @@ rust_binary(
     ],
 )
 
-rust_binary(
+# Oja patch: `rust_doc_test` runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `rustdoc_test_writer_source` is what it is built from.
+alias(
     name = "rustdoc_test_writer",
+    actual = "@rules_rust_prebuilt_helpers//:rustdoc_test_writer",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "rustdoc_test_writer_source",
     srcs = ["rustdoc_test_writer.rs"],
     edition = "2018",
     deps = [
@@ -22,11 +38,19 @@ rust_binary(
 
 rust_test(
     name = "rustdoc_test_writer_test",
-    crate = ":rustdoc_test_writer",
+    crate = ":rustdoc_test_writer_source",
+)
+
+# Oja patch: `rust_doc_test` runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `rustdoc_compile_wrapper_source` is what it is built from.
+alias(
+    name = "rustdoc_compile_wrapper",
+    actual = "@rules_rust_prebuilt_helpers//:rustdoc_compile_wrapper",
+    visibility = ["//visibility:public"],
 )
 
 rust_binary(
-    name = "rustdoc_compile_wrapper",
+    name = "rustdoc_compile_wrapper_source",
     srcs = ["rustdoc_compile_wrapper.rs"],
     edition = "2018",
 )

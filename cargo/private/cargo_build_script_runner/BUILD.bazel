@@ -15,8 +15,16 @@ rust_test(
     edition = "2018",
 )
 
-rust_binary(
+# Oja patch: `cargo_build_script` runs the prebuilt helper for its exec platform
+# (`//rust:prebuilt_helpers.bzl`); `runner_source` is what it is built from.
+alias(
     name = "runner",
+    actual = "@rules_rust_prebuilt_helpers//:cargo_build_script_runner",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "runner_source",
     srcs = ["bin.rs"],
     edition = "2018",
     visibility = ["//visibility:public"],
@@ -25,6 +33,6 @@ rust_binary(
 
 rust_test(
     name = "bin_test",
-    crate = ":runner",
+    crate = ":runner_source",
     edition = "2018",
 )

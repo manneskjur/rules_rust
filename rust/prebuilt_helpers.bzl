@@ -1,7 +1,8 @@
 """Prebuilt rules_rust helpers, pinned by URL and sha256.
 
-rules_rust compiles its own helpers (the process wrapper, the Cargo.toml
-helpers and the allocator shim) from source in every build that uses it. This
+rules_rust compiles its own helpers (the process wrapper, the build script
+runner, the Cargo.toml, rustdoc, coverage and lint test helpers, and the
+allocator shim) from source in every build that uses it. This
 extension provides them as prebuilt artefacts instead, built once from the
 pinned rules_rust sources and downloaded by sha256, the way
 `CARGO_BAZEL_URLS`/`CARGO_BAZEL_SHA256S` provide cargo-bazel.
@@ -26,13 +27,23 @@ into the target, so it is selected by the target platform. A platform without
 an artefact fails analysis; nothing falls back to a source build.
 """
 
-# Helpers that run on the exec platform. The value is the target name in the
-# hub repository.
+# Helpers that run on the exec platform (`cfg = "exec"` or
+# `config.exec("test")`), by their name in the hub repository. This is every
+# binary rules_rust and rules_rust_pyo3 compile for their rules; libraries that
+# rules link into user code, such as `//rust/runfiles`, are not helpers.
 _TOOLS = [
+    "cargo_build_script_runner",
     "cargo_toml_info",
     "cargo_toml_variable_extractor",
+    "collect_rust_coverage",
+    "dir_zipper",
+    "lint_test_runner",
+    "no_binary",
     "process_wrapper",
     "pyo3_stubgen",
+    "rustdoc_compile_wrapper",
+    "rustdoc_test_runner",
+    "rustdoc_test_writer",
 ]
 
 # Static libraries linked into the target.
