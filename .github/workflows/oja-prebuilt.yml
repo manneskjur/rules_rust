@@ -73,12 +73,22 @@ jobs:
           mkdir -p dist
 
           # Copies the output of <label> built in <dir> matching <regex> to dist/<asset>.
-          collect() { # dir label regex asset
-            local root file
-            root="$(cd "$1" && bazel info execution_root)"
-            file="$(cd "$1" && bazel cquery --output=files "$2" | grep -E "$3" | head -1)"
-            [[ -n "${file}" ]] || { echo "no output of $2 matches $3" >&2; exit 1; }
-            cp "${root}/${file}" "dist/$4"
+          python="$(command -v python3 || command -v python)"
+          collect() { # dir label regex asset [bazel flags...]
+            # The files Bazel itself reports building (the build event
+            # protocol), not a cquery path: a rule's transition can put its
+            # output in a configuration cquery names differently.
+            local dir="$1" label="$2" regex="$3" asset="$4" file
+            shift 4
+            (cd "${dir}" && bazel build "$@" --build_event_json_file="${RUNNER_TEMP}/bep.json" "${label}")
+            file="$("${python}" -c '
+          import json, re, sys, urllib.parse, urllib.request
+          uris = [f["uri"] for line in open(sys.argv[1]) for f in json.loads(line).get("namedSetOfFiles", {}).get("files", []) if "uri" in f]
+          paths = [urllib.request.url2pathname(urllib.parse.urlparse(u).path) for u in uris if u.startswith("file:")]
+          print("\n".join(p for p in paths if re.search(sys.argv[2], p.replace("\\", "/"))))
+          ' "${RUNNER_TEMP}/bep.json" "${regex}" | head -1)"
+            [[ -n "${file}" ]] || { echo "no output of ${label} matches ${regex}" >&2; exit 1; }
+            cp "${file}" "dist/${asset}"
           }
 
           # Every binary rules_rust compiles for its rules: <asset name> <label>.
@@ -109,12 +119,9 @@ jobs:
           # rules_rust provides no allocator shim on Windows (ffi/cc/allocator_library).
           # Rust binaries are PIE, so the archive must be position independent.
           if [[ "${triple}" != *windows* ]]; then
-            bazel build --force_pic //ffi/cc/allocator_library:cc_allocator_library
-            file="$(bazel cquery --force_pic --output=files //ffi/cc/allocator_library:cc_allocator_library | grep -E '\.a$' | head -1)"
-            cp "$(bazel info execution_root)/${file}" "dist/allocator_library-${triple}.a"
+            collect . //ffi/cc/allocator_library:cc_allocator_library '\.a$' "allocator_library-${triple}.a" --force_pic
           fi
 
-          (cd extensions/pyo3 && bazel build //private:stubgen)
           collect extensions/pyo3 //private:stubgen "/stubgen${exe}\$" "pyo3_stubgen-${triple}${exe}"
           ls -l dist
 
