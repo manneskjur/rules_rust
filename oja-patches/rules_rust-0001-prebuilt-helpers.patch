@@ -13,6 +13,58 @@ index c76b37c50..0f791367d 100644
  rust = use_extension("//rust:extensions.bzl", "rust")
  rust.toolchain(edition = "2021")
  use_repo(rust, "rust_toolchains")
+diff --git a/cargo/private/BUILD.bazel b/cargo/private/BUILD.bazel
+index fd60c4ff6..ccac6e80a 100644
+--- a/cargo/private/BUILD.bazel
++++ b/cargo/private/BUILD.bazel
+@@ -9,8 +9,16 @@ rust_binary(
+     visibility = ["//visibility:public"],
+ )
+ 
+-rust_binary(
++# Oja patch: `cargo_build_script` (through `no_ar`, `no_cc` and `no_cxx`) runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `no_binary_source` is what it is built from.
++alias(
+     name = "no_binary",
++    actual = "@rules_rust_prebuilt_helpers//:no_binary",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "no_binary_source",
+     srcs = ["no_binary.rs"],
+     edition = "2021",
+     visibility = ["//visibility:public"],
+diff --git a/cargo/private/cargo_build_script_runner/BUILD.bazel b/cargo/private/cargo_build_script_runner/BUILD.bazel
+index caf12eb76..c50eb25a3 100644
+--- a/cargo/private/cargo_build_script_runner/BUILD.bazel
++++ b/cargo/private/cargo_build_script_runner/BUILD.bazel
+@@ -15,8 +15,16 @@ rust_test(
+     edition = "2018",
+ )
+ 
+-rust_binary(
++# Oja patch: `cargo_build_script` runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `runner_source` is what it is built from.
++alias(
+     name = "runner",
++    actual = "@rules_rust_prebuilt_helpers//:cargo_build_script_runner",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "runner_source",
+     srcs = ["bin.rs"],
+     edition = "2018",
+     visibility = ["//visibility:public"],
+@@ -25,6 +33,6 @@ rust_binary(
+ 
+ rust_test(
+     name = "bin_test",
+-    crate = ":runner",
++    crate = ":runner_source",
+     edition = "2018",
+ )
 diff --git a/cargo/private/cargo_toml_info/BUILD.bazel b/cargo/private/cargo_toml_info/BUILD.bazel
 index bc689230e..237d25780 100644
 --- a/cargo/private/cargo_toml_info/BUILD.bazel
@@ -65,16 +117,38 @@ index c91583b7c..36e6877f3 100644
      srcs = ["main.rs"],
      edition = "2021",
      visibility = ["//visibility:public"],
+diff --git a/rust/coverage/BUILD.bazel b/rust/coverage/BUILD.bazel
+index a4f37cd58..2dab5081f 100644
+--- a/rust/coverage/BUILD.bazel
++++ b/rust/coverage/BUILD.bazel
+@@ -1,7 +1,15 @@
+ load("//rust:defs.bzl", "rust_binary")
+ 
+-rust_binary(
++# Oja patch: every Rust test's coverage collection runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `collect_rust_coverage_source` is what it is built from.
++alias(
+     name = "collect_rust_coverage",
++    actual = "@rules_rust_prebuilt_helpers//:collect_rust_coverage",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "collect_rust_coverage_source",
+     srcs = ["collect_rust_coverage.rs"],
+     edition = "2018",
+     # To ensure this tool is produced deterministically, debug info
 diff --git a/rust/prebuilt_helpers.bzl b/rust/prebuilt_helpers.bzl
 new file mode 100644
-index 000000000..1f0661eac
+index 000000000..800f4db71
 --- /dev/null
 +++ b/rust/prebuilt_helpers.bzl
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,234 @@
 +"""Prebuilt rules_rust helpers, pinned by URL and sha256.
 +
-+rules_rust compiles its own helpers (the process wrapper, the Cargo.toml
-+helpers and the allocator shim) from source in every build that uses it. This
++rules_rust compiles its own helpers (the process wrapper, the build script
++runner, the Cargo.toml, rustdoc, coverage and lint test helpers, and the
++allocator shim) from source in every build that uses it. This
 +extension provides them as prebuilt artefacts instead, built once from the
 +pinned rules_rust sources and downloaded by sha256, the way
 +`CARGO_BAZEL_URLS`/`CARGO_BAZEL_SHA256S` provide cargo-bazel.
@@ -99,13 +173,23 @@ index 000000000..1f0661eac
 +an artefact fails analysis; nothing falls back to a source build.
 +"""
 +
-+# Helpers that run on the exec platform. The value is the target name in the
-+# hub repository.
++# Helpers that run on the exec platform (`cfg = "exec"` or
++# `config.exec("test")`), by their name in the hub repository. This is every
++# binary rules_rust and rules_rust_pyo3 compile for their rules; libraries that
++# rules link into user code, such as `//rust/runfiles`, are not helpers.
 +_TOOLS = [
++    "cargo_build_script_runner",
 +    "cargo_toml_info",
 +    "cargo_toml_variable_extractor",
++    "collect_rust_coverage",
++    "dir_zipper",
++    "lint_test_runner",
++    "no_binary",
 +    "process_wrapper",
 +    "pyo3_stubgen",
++    "rustdoc_compile_wrapper",
++    "rustdoc_test_runner",
++    "rustdoc_test_writer",
 +]
 +
 +# Static libraries linked into the target.
@@ -294,6 +378,110 @@ index 000000000..1f0661eac
 +        ),
 +    },
 +)
+diff --git a/rust/private/lint_test_runner/BUILD.bazel b/rust/private/lint_test_runner/BUILD.bazel
+index 1092d3ea3..59bd59e30 100644
+--- a/rust/private/lint_test_runner/BUILD.bazel
++++ b/rust/private/lint_test_runner/BUILD.bazel
+@@ -1,7 +1,15 @@
+ load("//rust/private:rust.bzl", "rust_binary")
+ 
+-rust_binary(
++# Oja patch: `rust_clippy_test` and `rustfmt_test` runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `lint_test_runner_source` is what it is built from.
++alias(
+     name = "lint_test_runner",
++    actual = "@rules_rust_prebuilt_helpers//:lint_test_runner",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "lint_test_runner_source",
+     srcs = ["lint_test_runner.rs"],
+     edition = "2021",
+     visibility = ["//visibility:public"],
+diff --git a/rust/private/rustdoc/BUILD.bazel b/rust/private/rustdoc/BUILD.bazel
+index 0a308a4b8..bc22eb97b 100644
+--- a/rust/private/rustdoc/BUILD.bazel
++++ b/rust/private/rustdoc/BUILD.bazel
+@@ -2,8 +2,16 @@ load("//rust/private:rust.bzl", "rust_binary", "rust_test")
+ 
+ package(default_visibility = ["//visibility:public"])
+ 
+-rust_binary(
++# Oja patch: `rust_doc_test` runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `rustdoc_test_runner_source` is what it is built from.
++alias(
+     name = "rustdoc_test_runner",
++    actual = "@rules_rust_prebuilt_helpers//:rustdoc_test_runner",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "rustdoc_test_runner_source",
+     srcs = ["rustdoc_test_runner.rs"],
+     edition = "2018",
+     deps = [
+@@ -11,8 +19,16 @@ rust_binary(
+     ],
+ )
+ 
+-rust_binary(
++# Oja patch: `rust_doc_test` runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `rustdoc_test_writer_source` is what it is built from.
++alias(
+     name = "rustdoc_test_writer",
++    actual = "@rules_rust_prebuilt_helpers//:rustdoc_test_writer",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "rustdoc_test_writer_source",
+     srcs = ["rustdoc_test_writer.rs"],
+     edition = "2018",
+     deps = [
+@@ -22,11 +38,19 @@ rust_binary(
+ 
+ rust_test(
+     name = "rustdoc_test_writer_test",
+-    crate = ":rustdoc_test_writer",
++    crate = ":rustdoc_test_writer_source",
+ )
+ 
+-rust_binary(
++# Oja patch: `rust_doc_test` runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `rustdoc_compile_wrapper_source` is what it is built from.
++alias(
+     name = "rustdoc_compile_wrapper",
++    actual = "@rules_rust_prebuilt_helpers//:rustdoc_compile_wrapper",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "rustdoc_compile_wrapper_source",
+     srcs = ["rustdoc_compile_wrapper.rs"],
+     edition = "2018",
+ )
+diff --git a/rust/private/rustdoc/dir_zipper/BUILD.bazel b/rust/private/rustdoc/dir_zipper/BUILD.bazel
+index f3789c41e..09e032fa5 100644
+--- a/rust/private/rustdoc/dir_zipper/BUILD.bazel
++++ b/rust/private/rustdoc/dir_zipper/BUILD.bazel
+@@ -1,7 +1,15 @@
+ load("//rust/private:rust.bzl", "rust_binary")
+ 
+-rust_binary(
++# Oja patch: `rust_doc` runs the prebuilt helper for its exec platform
++# (`//rust:prebuilt_helpers.bzl`); `dir_zipper_source` is what it is built from.
++alias(
+     name = "dir_zipper",
++    actual = "@rules_rust_prebuilt_helpers//:dir_zipper",
++    visibility = ["//visibility:public"],
++)
++
++rust_binary(
++    name = "dir_zipper_source",
+     srcs = ["dir_zipper.rs"],
+     edition = "2018",
+     visibility = ["//visibility:public"],
 diff --git a/util/process_wrapper/BUILD.bazel b/util/process_wrapper/BUILD.bazel
 index d8ea9e02c..131e6579d 100644
 --- a/util/process_wrapper/BUILD.bazel
