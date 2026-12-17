@@ -73,23 +73,16 @@ jobs:
           mkdir -p dist
 
           # Copies the output of <label> built in <dir> matching <regex> to dist/<asset>.
-          # `python` first: on Windows `python3` is the Microsoft Store stub, which prints nothing.
-          python="$(command -v python || command -v python3)"
           collect() { # dir label regex asset [bazel flags...]
-            # The files Bazel itself reports building (the build event
-            # protocol), not a cquery path: a rule's transition can put its
-            # output in a configuration cquery names differently.
+            # The paths Bazel prints for what it built (`--show_result`),
+            # not a cquery path: a rule's transition can put its output in a
+            # configuration cquery names differently.
             local dir="$1" label="$2" regex="$3" asset="$4" file
             shift 4
-            (cd "${dir}" && bazel build "$@" --build_event_json_file="${RUNNER_TEMP}/bep.json" "${label}")
-            file="$("${python}" -c '
-          import json, re, sys, urllib.parse, urllib.request
-          uris = [f["uri"] for line in open(sys.argv[1]) for f in json.loads(line).get("namedSetOfFiles", {}).get("files", []) if "uri" in f]
-          paths = [urllib.request.url2pathname(urllib.parse.urlparse(u).path) for u in uris if u.startswith("file:")]
-          print("\n".join(p for p in paths if re.search(sys.argv[2], p.replace("\\", "/"))))
-          ' "${RUNNER_TEMP}/bep.json" "${regex}" | head -1)"
+            file="$(cd "${dir}" && bazel build "$@" --show_result=1000 "${label}" 2>&1 | tr -d '\r' \
+              | sed -n 's|^  \(bazel-[^ ]*\)$|\1|p' | grep -E "${regex}" | head -1)"
             [[ -n "${file}" ]] || { echo "no output of ${label} matches ${regex}" >&2; exit 1; }
-            cp "${file}" "dist/${asset}"
+            cp "${dir}/${file}" "dist/${asset}"
           }
 
           # Every binary rules_rust compiles for its rules: <asset name> <label>.
